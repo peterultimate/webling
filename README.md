@@ -36,12 +36,14 @@ Built as part of my ongoing frontend and web design explorations, Webling experi
 
 ## Install (Chrome / Edge)
 
+**[⬇ Download the latest release »](https://github.com/peterultimate/webling/releases/latest)** — grab `webling-v0.1.0.zip`.
+
 Webling is an unpacked Manifest V3 extension — no build step required.
 
-1. Clone or download this repository.
+1. Download and unzip `webling-v0.1.0.zip` from the [latest release](https://github.com/peterultimate/webling/releases/latest).
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Enable **Developer mode**.
-4. Click **Load unpacked** and select the project folder.
+4. Click **Load unpacked** and select the unzipped folder.
 5. Visit any Wikipedia article.
 
 ## Usage
