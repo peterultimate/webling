@@ -13,6 +13,10 @@ your cursor as you read.
   <img src="icons/icon128.png" width="96" alt="Webling icon" />
 </p>
 
+Webling is an experimental browser extension that brings webpages to life with an animated spider that crawls across your screen as you browse, read, and scroll.
+
+Built as part of my ongoing frontend and web design explorations, Webling experiments with procedural animation, interactive motion, and playful human-computer interactions within everyday browsing experiences.
+
 ## Features
 
 - **Cursor-driven companion** — the spider eagerly follows your pointer around
