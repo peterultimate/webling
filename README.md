@@ -22,9 +22,17 @@ Built as part of my ongoing frontend and web design explorations, Webling experi
 - **Cursor-driven companion** — the spider eagerly follows your pointer around
   the page (toggleable).
 - **Text is the ground** — it only walks on Wikipedia article paragraphs
-  (`.mw-body p`); its body and feet stay planted on the text.
+  (`.mw-body p`), plus the citation links in the reference list; its body and
+  feet stay planted on real text.
+- **Highlights what it touches** — the words (or whole citation links) its feet
+  rest on are highlighted.
+- **Hooked legs** — in the references list it hooks a leg onto each citation
+  link it lands on.
 - **Scroll crawls** — scroll down the page and it feels like the spider is
   crawling along with you.
+- **Gravity** — scroll hard in either direction and it loses its grip and
+  free-falls down the page until it catches the text again (a fast scroll up
+  flings it upward first).
 - **Theme aware** — reads the page's own background and falls back to your
   system `prefers-color-scheme`, flipping its ink between black and white to
   stay visible.
@@ -36,11 +44,11 @@ Built as part of my ongoing frontend and web design explorations, Webling experi
 
 ## Install (Chrome / Edge)
 
-**[⬇ Download the latest release »](https://github.com/peterultimate/webling/releases/latest)** — grab `webling-v0.1.0.zip`.
+**[⬇ Download the latest release »](https://github.com/peterultimate/webling/releases/latest)** — grab `webling-v1.1.0.zip`.
 
 Webling is an unpacked Manifest V3 extension — no build step required.
 
-1. Download and unzip `webling-v0.1.0.zip` from the [latest release](https://github.com/peterultimate/webling/releases/latest).
+1. Download and unzip `webling-v1.1.0.zip` from the [latest release](https://github.com/peterultimate/webling/releases/latest).
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select the unzipped folder.

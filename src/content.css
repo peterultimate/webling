@@ -9,3 +9,9 @@
   z-index: 2147483000;
   background: transparent;
 }
+
+/* Words the spider's legs are standing on. Painted through the CSS Custom
+   Highlight API so the page's own DOM is never touched. */
+::highlight(webling-touch) {
+  background-color: rgba(223, 31, 45, 0.25);
+}

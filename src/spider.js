@@ -23,7 +23,8 @@
     spiderOffsetX: 30,
     spiderOffsetY: 40,
     shadowY: 0.3,
-    speed: 0.12
+    speed: 0.12,
+    gravity: 1700 // px/s² — how hard it drops when its grip is broken
   };
 
   class Spider {
@@ -42,6 +43,8 @@
       this.jump = 0;
       this.jumpV = 0;
       this.boink = 0;
+      this.falling = false;
+      this.fallV = 0;
       // Optional clamp(x, y) -> {x, y} that keeps feet planted on the text.
       this.groundClamp = null;
       this.paws = [];
@@ -88,14 +91,38 @@
       this.boink = 1;
     }
 
+    // Grip lost on a hard scroll: drop, carrying a sliver of the scroll's kick.
+    // The kick is signed — a fast scroll down flings it down, a fast scroll up
+    // leaves it behind (flung up); gravity brings it back either way.
+    startFall(v) {
+      this.falling = true;
+      this.fallV = v || 0;
+      this.vx = 0;
+      this.vy = this.fallV;
+      this.boost = 1;
+    }
+
+    // Caught the text again: settle and re-plant the feet.
+    land() {
+      this.falling = false;
+      this.fallV = 0;
+      this.vy = 0;
+      this.buildPaws();
+    }
+
     // Reference walk(): fan the paws out around the body with a little jitter.
     walk() {
       const s = this.scale;
       const o = OPTS;
-      const cols = Math.round(window.innerWidth / o.cellSize) + 1;
-      const rows = Math.round(window.innerHeight / o.cellSize) + 1;
       const r = o.pawRadius * s;
       let ind = 0;
+
+      // Airborne: the splayed pose is driven straight from update() — there is
+      // nothing to re-plant while there is no text to grip.
+      if (this.falling) return;
+
+      const cols = Math.round(window.innerWidth / o.cellSize) + 1;
+      const rows = Math.round(window.innerHeight / o.cellSize) + 1;
       for (let i = 0; i < 10; i++) {
         if (i % 5 === 0) continue;
         const theta = (i / 10) * TAU;
@@ -119,25 +146,33 @@
       const s = this.scale;
       speedFactor = speedFactor || 1;
 
-      // Travel toward the current target point.
-      const dx = this.tx - this.x;
-      const dy = this.ty - this.y;
-      const dist = Math.hypot(dx, dy);
-      const maxSpeed = this.maxSpeedBase * s * speedFactor * this.boost;
+      if (this.falling) {
+        // Grip is lost: gravity drags the body straight down the viewport.
+        this.fallV += OPTS.gravity * dt;
+        this.vx = 0;
+        this.vy = this.fallV;
+        this.y += this.fallV * dt;
+      } else {
+        // Travel toward the current target point.
+        const dx = this.tx - this.x;
+        const dy = this.ty - this.y;
+        const dist = Math.hypot(dx, dy);
+        const maxSpeed = this.maxSpeedBase * s * speedFactor * this.boost;
 
-      let desVx = 0;
-      let desVy = 0;
-      if (dist > 0.5) {
-        const sp = Math.min(maxSpeed, dist * 5);
-        desVx = (dx / dist) * sp;
-        desVy = (dy / dist) * sp;
+        let desVx = 0;
+        let desVy = 0;
+        if (dist > 0.5) {
+          const sp = Math.min(maxSpeed, dist * 5);
+          desVx = (dx / dist) * sp;
+          desVy = (dy / dist) * sp;
+        }
+        this.vx = lerp(this.vx, desVx, clamp(dt * 9, 0, 1));
+        this.vy = lerp(this.vy, desVy, clamp(dt * 9, 0, 1));
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+
+        if (this.boost > 1) this.boost = Math.max(1, this.boost - dt * 1.2);
       }
-      this.vx = lerp(this.vx, desVx, clamp(dt * 9, 0, 1));
-      this.vy = lerp(this.vy, desVy, clamp(dt * 9, 0, 1));
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
-
-      if (this.boost > 1) this.boost = Math.max(1, this.boost - dt * 1.2);
 
       // Reference checkStep(): re-plant the paws whenever we cross a grid cell.
       const stepX = Math.round(this.x / OPTS.cellSize) * OPTS.cellSize;
@@ -146,14 +181,31 @@
       this.stepX = stepX;
       this.stepY = stepY;
 
-      // Advance the paw tweens (gsap power3.out + staggered delay).
-      for (let i = 0; i < this.paws.length; i++) {
-        const paw = this.paws[i];
-        paw.t += dt;
-        const p = clamp((paw.t - paw.delay) / paw.dur, 0, 1);
-        const e = easeOutCubic(p);
-        paw.x = lerp(paw.sx, paw.tx, e);
-        paw.y = lerp(paw.sy, paw.ty, e);
+      if (this.falling) {
+        // Airborne: ease into a wide fan that streams upward as the fall
+        // accelerates, so the silhouette reads as dropping, not sliding.
+        const fr = OPTS.pawRadius * s * 1.7;
+        const k = clamp(dt * 10, 0, 1);
+        const lift = clamp(this.fallV * 0.06, 0, fr * 0.9);
+        for (let i = 0; i < this.paws.length; i++) {
+          const paw = this.paws[i];
+          const slot = i < 4 ? i + 1 : i + 2; // the fan slots walk() would use
+          const theta = (slot / 10) * TAU;
+          const tx = this.x + fr * Math.sin(theta);
+          const ty = this.y + fr * Math.cos(theta) - fr * 0.35 - lift;
+          paw.x = lerp(paw.x, tx, k);
+          paw.y = lerp(paw.y, ty, k);
+        }
+      } else {
+        // Advance the paw tweens (gsap power3.out + staggered delay).
+        for (let i = 0; i < this.paws.length; i++) {
+          const paw = this.paws[i];
+          paw.t += dt;
+          const p = clamp((paw.t - paw.delay) / paw.dur, 0, 1);
+          const e = easeOutCubic(p);
+          paw.x = lerp(paw.sx, paw.tx, e);
+          paw.y = lerp(paw.sy, paw.ty, e);
+        }
       }
 
       // Poke bounce.
@@ -200,11 +252,14 @@
       const o = OPTS;
       let bx = this.x - o.spiderOffsetX * s;
       let by = this.y - o.spiderOffsetY * s;
-      // The body also lives on the text, not on the empty page around it.
-      const gb = this.groundClamp && this.groundClamp(bx, by);
-      if (gb) {
-        bx = gb.x;
-        by = gb.y;
+      // The body also lives on the text, not on the empty page around it — but
+      // while falling there is no text to stand on, so it drops freely.
+      if (!this.falling) {
+        const gb = this.groundClamp && this.groundClamp(bx, by);
+        if (gb) {
+          bx = gb.x;
+          by = gb.y;
+        }
       }
 
       ctx.save();

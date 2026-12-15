@@ -17,14 +17,93 @@
 
   const cursor = { x: -999, y: -999, active: false };
 
+  // Words the spider's feet are resting on, painted with the CSS Custom
+  // Highlight API (no DOM mutation). Unsupported browsers simply skip it.
+  const HL_NAME = 'webling-touch';
+  const canHighlight =
+    typeof Highlight === 'function' && typeof CSS !== 'undefined' && CSS && 'highlights' in CSS;
+  const touchHighlight = canHighlight ? new Highlight() : null;
+  let hlTimer = 0;
+
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  // The whitespace-delimited word under a viewport point, as a Range — or null
+  // when that point is not sitting on real text.
+  function wordRangeAtPoint(x, y) {
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return null;
+    let range = null;
+    if (document.caretRangeFromPoint) {
+      range = document.caretRangeFromPoint(x, y);
+    } else if (document.caretPositionFromPoint) {
+      const pos = document.caretPositionFromPoint(x, y);
+      if (pos) {
+        range = document.createRange();
+        range.setStart(pos.offsetNode, pos.offset);
+        range.setEnd(pos.offsetNode, pos.offset);
+      }
+    }
+    if (!range) return null;
+    const node = range.startContainer;
+    if (!node || node.nodeType !== 3) return null; // text nodes only
+    const text = node.data || '';
+    if (!text.length) return null;
+    // Snap onto the nearest non-space character, then grow to the word edges.
+    let i = clamp(range.startOffset, 0, text.length - 1);
+    if (!/\S/.test(text[i])) {
+      if (i > 0 && /\S/.test(text[i - 1])) i -= 1;
+      else if (i < text.length - 1 && /\S/.test(text[i + 1])) i += 1;
+      else return null;
+    }
+    let s = i;
+    let e = i + 1;
+    while (s > 0 && /\S/.test(text[s - 1])) s--;
+    while (e < text.length && /\S/.test(text[e])) e++;
+    const r = document.createRange();
+    r.setStart(node, s);
+    r.setEnd(node, e);
+    return r;
+  }
+
+  // Whatever a foot is resting on, as a Range: in the reference list the leg
+  // hooks onto the citation link it landed on; everywhere else it traces a word.
+  function touchRangeAtPoint(x, y) {
+    for (let i = 0; i < refLinks.length; i++) {
+      const r = refLinks[i].rect;
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        const range = document.createRange();
+        range.selectNodeContents(refLinks[i].el);
+        return range;
+      }
+    }
+    return wordRangeAtPoint(x, y);
+  }
+
+  // Repaint the highlight registry with what is under each planted foot.
+  function updateTouch() {
+    if (!touchHighlight || !spider) return;
+    touchHighlight.clear();
+    const paws = spider.paws;
+    for (let i = 0; i < paws.length; i++) {
+      const r = touchRangeAtPoint(paws[i].x, paws[i].y);
+      if (r) touchHighlight.add(r);
+    }
+    CSS.highlights.set(HL_NAME, touchHighlight);
+  }
+
+  function clearTouch() {
+    if (!canHighlight) return;
+    CSS.highlights.delete(HL_NAME);
+  }
 
   // System theme: dark => white spider, light => black spider.
   const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
-  // The pet lives in the article body: it may only crawl over .mw-body p.
+  // The pet lives on the article text: paragraphs, plus the citation links in
+  // the reference list so it can walk the citations and hook a leg onto each.
   const PARA_SELECTOR = '.mw-body p';
-  let paraRects = [];
+  const REF_LINK_SELECTOR = 'ol.references a';
+  let groundRects = [];
+  let refLinks = [];
   let paraTimer = 0;
   let lastScrollY = 0;
   let crawlY = 0; // extra downward pull while the reader scrolls
@@ -33,23 +112,42 @@
   let wanderRest = 0; // seconds left in a between-walks rest (follow off)
   let wandering = false; // true while strolling toward a self-chosen spot
 
-  function refreshParagraphs() {
-    const els = document.querySelectorAll(PARA_SELECTOR);
+  // Gravity: a hard scroll rips the text out from under it and it free-falls
+  // down the viewport until it catches the next piece of text.
+  let falling = false;
+  let fallPeakY = 0; // highest point reached (a fast scroll up flings it up)
+  const FAST_SCROLL = 2500; // page scroll (px/s) that breaks its grip
+  const FALL_MIN = 110; // px it must drop before it can grab text again
+
+  function refreshGround() {
     const rects = [];
-    for (let i = 0; i < els.length; i++) {
-      const r = els[i].getBoundingClientRect();
+    const paras = document.querySelectorAll(PARA_SELECTOR);
+    for (let i = 0; i < paras.length; i++) {
+      const r = paras[i].getBoundingClientRect();
       if (r.width > 1 && r.height > 1) rects.push(r);
     }
-    paraRects = rects;
+    // In the reference list the ground is the citation links themselves, so the
+    // pet walks the links and can hook a leg onto each one it lands on.
+    const refs = [];
+    const links = document.querySelectorAll(REF_LINK_SELECTOR);
+    for (let i = 0; i < links.length; i++) {
+      const r = links[i].getBoundingClientRect();
+      if (r.width > 1 && r.height > 1) {
+        rects.push(r);
+        refs.push({ el: links[i], rect: r });
+      }
+    }
+    groundRects = rects;
+    refLinks = refs;
   }
 
-  // Clamp a point into the nearest paragraph box so the pet never leaves the text.
-  function clampToParagraphs(x, y) {
-    if (!paraRects.length) return { x, y };
+  // Clamp a point into the nearest text box so the pet never leaves the text.
+  function clampToGround(x, y) {
+    if (!groundRects.length) return { x, y };
     let best = null;
     let bd = Infinity;
-    for (let i = 0; i < paraRects.length; i++) {
-      const r = paraRects[i];
+    for (let i = 0; i < groundRects.length; i++) {
+      const r = groundRects[i];
       const cx = clamp(x, r.left, r.right);
       const cy = clamp(y, r.top, r.bottom);
       const d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
@@ -62,16 +160,51 @@
     return best;
   }
 
+  // Is this viewport point sitting on ground (text or a reference row)? Used
+  // to catch the fall.
+  function textUnder(x, y) {
+    for (let i = 0; i < groundRects.length; i++) {
+      const r = groundRects[i];
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    }
+    return false;
+  }
+
+  // A hard scroll rips the text away: kick off a free-fall.
+  function startFall(scrollSpeed) {
+    if (falling || !spider) return;
+    falling = true;
+    fallPeakY = spider.y;
+    crawlY = 0;
+    fleeTimer = 0;
+    refreshGround();
+    // Carry a sliver of the scroll's momentum into the drop. Signed: a fast
+    // scroll up flings it upward before gravity pulls it back down.
+    spider.startFall(clamp(scrollSpeed * 0.12, -600, 600));
+  }
+
+  // Caught the next piece of text: settle onto it and re-plant the feet.
+  function land() {
+    if (!falling || !spider) return;
+    falling = false;
+    const spot = clampToGround(spider.x, spider.y);
+    spider.x = spot.x;
+    spider.y = spot.y;
+    spider.land();
+    spider.setTarget(spot.x, spot.y);
+    spider.boinkNow();
+  }
+
   // Pick a spot on the text for the pet to stroll to on its own. Only text
   // inside the current viewport counts (so it never wanders off-screen), and
   // it favours a short stroll over a marathon so it can settle and rest after.
   function wanderTarget() {
-    if (!paraRects.length) refreshParagraphs();
+    if (!groundRects.length) refreshGround();
     const pad = 40;
-    const vis = paraRects.filter(
+    const vis = groundRects.filter(
       (r) => r.bottom > pad && r.top < window.innerHeight - pad && r.right > pad && r.left < window.innerWidth - pad
     );
-    const pool = vis.length ? vis : paraRects;
+    const pool = vis.length ? vis : groundRects;
     if (!pool.length) return null;
     let best = null;
     let bestScore = Infinity;
@@ -126,12 +259,12 @@
     canvas.style.height = window.innerHeight + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     applyTheme();
-    refreshParagraphs();
+    refreshGround();
     paraTimer = 0.5;
   }
 
   function onScroll() {
-    refreshParagraphs();
+    refreshGround();
     paraTimer = 0.5;
   }
 
@@ -149,7 +282,7 @@
     const vlen = Math.hypot(vx, vy);
     const ang = vlen > 6 ? Math.atan2(vy, vx) : Math.random() * Math.PI * 2;
     const dist = 220 + Math.random() * 140;
-    const t = clampToParagraphs(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist);
+    const t = clampToGround(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist);
     fleeTarget.x = clamp(t.x, 16, window.innerWidth - 16);
     fleeTarget.y = clamp(t.y, 16, window.innerHeight - 16);
     fleeTimer = 1.2;
@@ -174,12 +307,12 @@
 
     spider = new NS.Spider(settings.scale);
     // The text is the only ground, for the body and for every foot.
-    spider.groundClamp = clampToParagraphs;
+    spider.groundClamp = clampToGround;
     applyTheme();
     onResize();
 
     // Drop the pet onto the article text.
-    const spot = clampToParagraphs(window.innerWidth * 0.5, window.innerHeight * 0.4);
+    const spot = clampToGround(window.innerWidth * 0.5, window.innerHeight * 0.4);
     spider.x = spot.x;
     spider.y = spot.y;
     spider.setTarget(spot.x, spot.y);
@@ -222,12 +355,16 @@
 
     if (!settings.enabled) {
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      clearTouch();
+      falling = false;
+      spider.falling = false;
+      spider.fallV = 0;
       return;
     }
 
     paraTimer -= dt;
     if (paraTimer <= 0) {
-      refreshParagraphs();
+      refreshGround();
       applyTheme();
       paraTimer = 0.5;
     }
@@ -237,37 +374,61 @@
     const sy = window.scrollY;
     const dsy = sy - lastScrollY;
     lastScrollY = sy;
-    if (dsy) crawlY += dsy * 0.7;
+    const scrollSpeed = dsy / dt; // page scroll in px/s
+
+    spider.setScale(settings.scale);
+    if (falling) {
+      // Both feet off the ground: gravity does the rest until it catches text.
+      // Track the highest point so a scroll-up fling (thrown upward) only
+      // re-grips once it has actually fallen back down.
+      if (spider.y < fallPeakY) fallPeakY = spider.y;
+      const descended = spider.fallV > 0 && spider.y - fallPeakY > FALL_MIN;
+      if ((descended && textUnder(spider.x, spider.y)) || spider.y > window.innerHeight + 40) land();
+    } else if (dsy) {
+      crawlY += dsy * 0.7;
+      // Scrolled fast enough (either direction) to break its grip: it drops.
+      if (Math.abs(scrollSpeed) > FAST_SCROLL) startFall(scrollSpeed);
+    }
     const maxDrift = window.innerHeight * 0.45;
     crawlY = clamp(crawlY, -maxDrift, maxDrift);
     if (!dsy) crawlY *= Math.exp(-dt);
 
-    spider.setScale(settings.scale);
-    if (fleeTimer > 0) {
-      // Scampering away from the last poke; the cursor is ignored until it calms.
-      fleeTimer -= dt;
-      spider.setTarget(fleeTarget.x, fleeTarget.y);
-    } else if (settings.follow && cursor.active) {
-      const t = clampToParagraphs(cursor.x, cursor.y + crawlY);
-      spider.setTarget(t.x, t.y);
-    } else if (!settings.follow) {
-      // Left to its own devices: stroll a little, then stop and rest a beat.
-      if (!wandering) {
-        const w = wanderTarget();
-        if (w) {
-          spider.setTarget(w.x, w.y);
-          wandering = true;
+    // While airborne the cursor and wandering are ignored — it can only fall.
+    if (!falling) {
+      if (fleeTimer > 0) {
+        // Scampering away from the last poke; the cursor is ignored until it calms.
+        fleeTimer -= dt;
+        spider.setTarget(fleeTarget.x, fleeTarget.y);
+      } else if (settings.follow && cursor.active) {
+        const t = clampToGround(cursor.x, cursor.y + crawlY);
+        spider.setTarget(t.x, t.y);
+      } else if (!settings.follow) {
+        // Left to its own devices: stroll a little, then stop and rest a beat.
+        if (!wandering) {
+          const w = wanderTarget();
+          if (w) {
+            spider.setTarget(w.x, w.y);
+            wandering = true;
+          }
+        } else if (wanderRest > 0) {
+          wanderRest -= dt;
+          spider.setTarget(spider.x, spider.y); // settled: hold position
+          if (wanderRest <= 0) wandering = false; // rest over, choose a new spot
+        } else if (Math.hypot(spider.tx - spider.x, spider.ty - spider.y) < 16) {
+          wanderRest = 1.2 + Math.random() * 2.8; // arrived: rest before the next walk
+          spider.setTarget(spider.x, spider.y);
         }
-      } else if (wanderRest > 0) {
-        wanderRest -= dt;
-        spider.setTarget(spider.x, spider.y); // settled: hold position
-        if (wanderRest <= 0) wandering = false; // rest over, choose a new spot
-      } else if (Math.hypot(spider.tx - spider.x, spider.ty - spider.y) < 16) {
-        wanderRest = 1.2 + Math.random() * 2.8; // arrived: rest before the next walk
-        spider.setTarget(spider.x, spider.y);
       }
     }
     spider.update(dt, settings.speed);
+
+    // Trace the words under the feet — throttled, since caret hit-tests cost.
+    hlTimer -= dt;
+    if (hlTimer <= 0) {
+      if (falling) clearTouch();
+      else updateTouch();
+      hlTimer = 0.1;
+    }
 
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     if (settings.debug) drawDebug();
@@ -276,14 +437,17 @@
 
   function summon() {
     if (!spider) return;
-    refreshParagraphs();
-    const spot = clampToParagraphs(window.innerWidth * 0.5, window.innerHeight * 0.35);
+    refreshGround();
+    const spot = clampToGround(window.innerWidth * 0.5, window.innerHeight * 0.35);
     spider.x = spot.x;
     spider.y = spot.y;
     spider.vx = 0;
     spider.vy = 0;
     crawlY = 0;
     fleeTimer = 0;
+    falling = false;
+    spider.falling = false;
+    spider.fallV = 0;
     spider.buildPaws();
     spider.pet();
   }
