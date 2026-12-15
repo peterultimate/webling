@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+
+# Dependencies
+node_modules/
+
+# Build / packaging output
+*.zip
+dist/
+build/
+
+# Tool scratch dirs
+.screenshots/
+.trae-html-share-packages/
+
+# Logs
+*.log
+npm-debug.log*

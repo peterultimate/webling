@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img class="logo" src="logo.svg" alt="Webling" width="20" height="20" />
+    <h1>Webling</h1>
+  </header>
+  <p class="sub">A spider that travels through digital content</p>
+
+  <label class="switch">
+    <input type="checkbox" id="enabled" />
+    <span>Enabled</span>
+  </label>
+
+  <label class="switch">
+    <input type="checkbox" id="follow" />
+    <span>Follow cursor</span>
+  </label>
+
+  <div class="row">
+    <label>Size</label>
+    <input type="range" id="scale" min="0.5" max="2" step="0.1" />
+    <output id="scaleOut">0.5x</output>
+  </div>
+
+  <div class="row">
+    <label>Speed</label>
+    <input type="range" id="speed" min="0.4" max="2.5" step="0.1" />
+    <output id="speedOut">1.0x</output>
+  </div>
+
+  <label class="switch small">
+    <input type="checkbox" id="debug" />
+    <span>Show target point</span>
+  </label>
+
+  <div class="actions">
+    <button id="summon">Summon</button>
+    <button id="reset" class="ghost">Reset</button>
+  </div>
+
+  <footer>v0.1.0 · wikipedia.org</footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

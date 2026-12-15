@@ -1,0 +1,93 @@
+# Webling
+
+A tiny virtual-pet spider that scuttles across Wikipedia article text, following
+your cursor as you read.
+
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-success.svg)
+![Chrome | Edge](https://img.shields.io/badge/Chrome%20%7C%20Edge-supported-4285F4.svg)
+![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
+![Build: none](https://img.shields.io/badge/build-none-lightgrey.svg)
+
+<p align="center">
+  <img src="icons/icon128.png" width="96" alt="Webling icon" />
+</p>
+
+## Features
+
+- **Cursor-driven companion** — the spider eagerly follows your pointer around
+  the page (toggleable).
+- **Text is the ground** — it only walks on Wikipedia article paragraphs
+  (`.mw-body p`); its body and feet stay planted on the text.
+- **Scroll crawls** — scroll down the page and it feels like the spider is
+  crawling along with you.
+- **Theme aware** — reads the page's own background and falls back to your
+  system `prefers-color-scheme`, flipping its ink between black and white to
+  stay visible.
+- **Red shadow** — each leg casts a flat `#DF1F2D` shadow.
+- **Poke it** — click the spider and it *boinks* (squash-and-stretch) and
+  scampers away.
+- **Free roam** — turn off "Follow cursor" and the spider wanders on its own,
+  strolling to nearby spots then stopping to rest.
+
+## Install (Chrome / Edge)
+
+Webling is an unpacked Manifest V3 extension — no build step required.
+
+1. Clone or download this repository.
+2. Open `chrome://extensions` (or `edge://extensions`).
+3. Enable **Developer mode**.
+4. Click **Load unpacked** and select the project folder.
+5. Visit any Wikipedia article.
+
+## Usage
+
+Click the toolbar icon to open the popup:
+
+| Control | Description |
+| --- | --- |
+| **Enabled** | Turn the spider on or off. |
+| **Follow cursor** | Follow the pointer, or roam freely on its own. |
+| **Size** | Spider scale, `0.5x`–`2x` (default `0.5x`). |
+| **Speed** | Movement speed, `0.4x`–`2.5x`. |
+| **Show target point** | Debug overlay marking the current destination. |
+| **Summon** | Snap the spider to the center of the view. |
+| **Reset** | Restore all settings to their defaults. |
+
+## Project structure
+
+```
+manifest.json            Manifest V3 definition
+icons/                   Toolbar icons (16 / 32 / 48 / 128)
+src/
+  spider.js              Spider model + canvas renderer
+  content.js             Cursor tracking, text confinement, theming, input
+  content.css            Fixed transparent canvas overlay
+  popup.html/.js/.css    Settings popup
+  logo.svg               Popup logo
+  fonts/syne-latin.woff2 Bundled Syne typeface
+```
+
+## How it works
+
+A single transparent, viewport-fixed `<canvas>` is injected over the page. Each
+frame the spider eases toward a target point that is always snapped onto the
+nearest article paragraph, so it never drifts into empty space. While scrolling,
+a damped vertical offset makes it crawl downward with the page.
+
+## Permissions & privacy
+
+- `storage` — remembers your preferences.
+- `*://*.wikipedia.org/*` — the only site the spider runs on.
+
+Everything happens locally in your browser. No data is collected or sent
+anywhere.
+
+## Development
+
+There is no build or bundling step — plain JS and CSS. Edit files under `src/`
+and reload the extension from `chrome://extensions` to see changes.
+
+## License
+
+Released under the [MIT License](LICENSE).
