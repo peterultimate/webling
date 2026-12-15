@@ -129,3 +129,12 @@ footer {
   font-size: 10px;
   letter-spacing: 0.3px;
 }
+
+footer a {
+  color: #9aa0aa;
+  text-decoration: none;
+}
+
+footer a:hover {
+  color: #e7e8ea;
+}
