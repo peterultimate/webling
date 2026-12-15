@@ -3,11 +3,11 @@
 A tiny virtual-pet spider that scuttles across Wikipedia article text, following
 your cursor as you read.
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Manifest V3](https://img.shields.io/badge/Manifest-V3-success.svg)
-![Chrome | Edge](https://img.shields.io/badge/Chrome%20%7C%20Edge-supported-4285F4.svg)
-![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
-![Build: none](https://img.shields.io/badge/build-none-lightgrey.svg)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![GSAP](https://img.shields.io/badge/GSAP-0AE448?logo=greensock&logoColor=white)
+![Chrome | Edge](https://img.shields.io/badge/Chrome%20%7C%20Edge-4285F4?logo=googlechrome&logoColor=white)
 
 <p align="center">
   <img src="icons/icon128.png" width="96" alt="Webling icon" />
